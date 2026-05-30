@@ -1,0 +1,61 @@
+@implements IDisposable
+
+@if (_isVisible)
+{
+    <div class="alert @AlertClass alert-dismissible fade show training-alert" role="alert">
+        <strong>@_title&nbsp;</strong>
+        <span>@_message</span>
+        <button type="button" class="btn-close" @onclick="Dismiss" aria-label="Close"></button>
+    </div>
+}
+
+@code {
+    public enum AlertType { AntiPattern, Fix, Error, Info }
+
+    private bool _isVisible;
+    private string? _title;
+    private string? _message;
+    private AlertType _type;
+    private Timer? _timer;
+
+    private string AlertClass => _type switch
+    {
+        AlertType.AntiPattern => "alert-warning",
+        AlertType.Fix         => "alert-success",
+        AlertType.Error       => "alert-danger",
+        _                     => "alert-info",
+    };
+
+    /// <summary>
+    /// Shows the alert and starts the 5-second auto-dismiss timer.
+    /// Safe to call from button event handlers on an InteractiveServer page.
+    /// </summary>
+    public void Show(string title, string message, AlertType type = AlertType.Info)
+    {
+        _title   = title;
+        _message = message;
+        _type    = type;
+        _isVisible = true;
+        StateHasChanged();
+
+        _timer?.Dispose();
+        _timer = new Timer(
+            _ => InvokeAsync(() =>
+            {
+                _isVisible = false;
+                StateHasChanged();
+            }),
+            state: null,
+            dueTime: TimeSpan.FromSeconds(5),
+            period: Timeout.InfiniteTimeSpan);
+    }
+
+    private void Dismiss()
+    {
+        _isVisible = false;
+        _timer?.Dispose();
+        _timer = null;
+    }
+
+    public void Dispose() => _timer?.Dispose();
+}

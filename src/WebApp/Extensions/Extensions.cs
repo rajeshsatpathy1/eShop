@@ -38,6 +38,8 @@ public static class Extensions
         builder.Services.AddHttpClient<OrderingService>(o => o.BaseAddress = new("https+http://ordering-api"))
             .AddApiVersion(1.0)
             .AddAuthToken();
+
+        builder.Services.AddHttpClient<TrainingService>(o => o.BaseAddress = new("https+http://training-api"));
     }
 
     public static void AddEventBusSubscriptions(this IEventBusBuilder eventBus)

@@ -1,0 +1,105 @@
+@page "/training"
+@rendermode InteractiveServer
+@inject TrainingService TrainingService
+
+<PageTitle>EF Core Anti-Patterns | AdventureWorks Training</PageTitle>
+<SectionContent SectionName="page-header-title">EF Core Anti-Patterns</SectionContent>
+<SectionContent SectionName="page-header-subtitle">
+    Interactive training demos — run the bad pattern and the fix side-by-side, see timing and query counts.
+</SectionContent>
+
+<div class="training-index">
+
+    <div class="training-ping mb-3">
+        <button class="btn btn-outline-secondary btn-sm" @onclick="PingApi" disabled="@_pinging">
+            @(_pinging ? "Checking…" : "Ping Training API")
+        </button>
+        @if (_pingResult is not null)
+        {
+            <span class="ms-2 text-muted small">@_pingResult</span>
+        }
+    </div>
+
+    <table class="table table-hover training-table">
+        <thead class="table-dark">
+            <tr>
+                <th style="width:3rem">#</th>
+                <th>Anti-Pattern</th>
+                <th>What goes wrong</th>
+                <th style="width:7rem">Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var demo in _demos)
+            {
+                <tr>
+                    <td class="fw-bold">@demo.Number</td>
+                    <td>
+                        @if (demo.Status == "Planned")
+                        {
+                            <span class="text-muted">@demo.Title</span>
+                        }
+                        else
+                        {
+                            <a href="@demo.Url">@demo.Title</a>
+                        }
+                    </td>
+                    <td class="text-muted small">@demo.Summary</td>
+                    <td>
+                        <span class="badge @BadgeClass(demo.Status)">@demo.Status</span>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private bool _pinging;
+    private string? _pingResult;
+
+    private record DemoEntry(int Number, string Title, string Summary, string Url, string Status);
+
+    private static readonly DemoEntry[] _demos =
+    [
+        new(1, "N+1 Query Problem",         "A loop fires one DB query per row instead of a single JOIN.",           "/training/n-plus-one",          "Planned"),
+        new(2, "Cartesian Explosion",        "Multiple .Include() calls multiply rows via cross-join.",               "/training/cartesian-explosion",  "Planned"),
+        new(3, "Client-Side Evaluation",     "Untranslatable C# in .Where() forces a full table download.",           "/training/client-side-eval",     "Planned"),
+        new(4, "Overfetching Columns",       "SELECT * when only 2–3 columns are needed wastes bandwidth.",           "/training/overfetching",         "Planned"),
+        new(5, "Missing Pagination",         "Unbounded queries crash memory; keyset pagination is optimal.",         "/training/pagination",           "Planned"),
+        new(6, "Synchronous Queries",        ".ToList() blocks thread-pool threads; always await .ToListAsync().",    "/training/sync-queries",         "Planned"),
+        new(7, "AsNoTracking on Mutations",  "AsNoTracking silently ignores SaveChanges updates.",                    "/training/as-no-tracking",       "Planned"),
+        new(8, "Missing Index Coverage",     "Full table scans make great LINQ queries worthless at scale.",          "/training/missing-index",        "Planned"),
+    ];
+
+    private static string BadgeClass(string status) => status switch
+    {
+        "Complete"    => "bg-success",
+        "In Progress" => "bg-warning text-dark",
+        _             => "bg-secondary",
+    };
+
+    private async Task PingApi()
+    {
+        _pinging = true;
+        _pingResult = null;
+
+        try
+        {
+            var result = await TrainingService.GetAsync<PingResponse>("/training/ping");
+            _pingResult = result is not null
+                ? $"✓ {result.Service} responded — API is up."
+                : "✗ No response body.";
+        }
+        catch (Exception ex)
+        {
+            _pingResult = $"✗ Error: {ex.Message}";
+        }
+        finally
+        {
+            _pinging = false;
+        }
+    }
+
+    private record PingResponse(string Status, string Service);
+}

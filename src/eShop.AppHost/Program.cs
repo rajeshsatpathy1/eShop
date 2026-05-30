@@ -48,6 +48,12 @@ builder.AddProject<Projects.OrderProcessor>("order-processor")
     .WithReference(orderDb)
     .WaitFor(orderingApi); // wait for the orderingApi to be ready because that contains the EF migrations
 
+var trainingApi = builder.AddProject<Projects.Training_API>("training-api")
+    .WithReference(catalogDb)
+    .WithReference(orderDb)
+    .WaitFor(orderingApi)  // ordering migrations must run first
+    .WaitFor(catalogApi);  // catalog migrations must run first
+
 builder.AddProject<Projects.PaymentProcessor>("payment-processor")
     .WithReference(rabbitMq).WaitFor(rabbitMq);
 
@@ -72,6 +78,7 @@ var webApp = builder.AddProject<Projects.WebApp>("webapp", launchProfileName)
     .WithReference(basketApi)
     .WithReference(catalogApi)
     .WithReference(orderingApi)
+    .WithReference(trainingApi)
     .WithReference(rabbitMq).WaitFor(rabbitMq)
     .WaitFor(identityApi)
     .WithEnvironment("IdentityUrl", identityEndpoint);

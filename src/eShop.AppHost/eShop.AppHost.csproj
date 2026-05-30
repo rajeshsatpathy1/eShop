@@ -27,6 +27,6 @@
     <ProjectReference Include="..\Webhooks.API\Webhooks.API.csproj" />
     <ProjectReference Include="..\WebApp\WebApp.csproj" />
     <ProjectReference Include="..\WebhookClient\WebhookClient.csproj" />
-  </ItemGroup>
+    <ProjectReference Include="..\Training.API\Training.API.csproj" />    <ProjectReference Include="..\.Training.API\Training.API.csproj" />  </ItemGroup>
 
 </Project>
