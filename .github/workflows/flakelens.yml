@@ -1,0 +1,90 @@
+# Runs the Playwright e2e suite and posts the JSON report to FlakeLens (a Jira Forge app).
+#
+# - Pushes to main are baseline runs (the "before" picture).
+# - Pushes to issue branches such as ESHOP-12-fix-cart are attributed to that Jira issue.
+#   They repeat each test 3 times so FlakeLens has enough evidence to call a test flaky.
+#
+# Needs two repository secrets:
+#   FLAKELENS_URL    the web trigger URL printed by `forge webtrigger create` (no trailing slash)
+#   FLAKELENS_TOKEN  the shared ingest token (same value as the app's INGEST_TOKEN variable)
+name: FlakeLens test report
+on:
+  push:
+    branches: [ main, 'ESHOP-*', 'eshop-*' ]
+    paths-ignore:
+      - '**.md'
+      - 'src/ClientApp/**'
+      - 'tests/ClientApp.UnitTests/**'
+  workflow_dispatch:
+    inputs:
+      repeat_each:
+        description: 'Times to run each test (more runs = stronger flaky evidence)'
+        default: '1'
+
+jobs:
+  test-and-report:
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    env:
+      PROJECT_KEY: ESHOP
+      # Issue branches repeat tests 3 times; main runs once unless overridden manually.
+      REPEAT_EACH: ${{ github.event.inputs.repeat_each || (github.ref_name == 'main' && '1' || '3') }}
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '10.0.x'
+        dotnet-quality: 'preview'
+    - uses: actions/setup-node@v4
+      with:
+        node-version: lts/*
+    - name: Install dependencies
+      run: npm ci
+    - name: Install .NET HTTPS development certificate
+      run: |
+        dotnet dev-certs https --clean
+        dotnet dev-certs https --trust
+    - name: Install Playwright browsers
+      run: npx playwright install chromium
+
+    - name: Run Playwright tests
+      id: tests
+      # Failing tests must not stop the report from being posted; the job fails later instead.
+      continue-on-error: true
+      run: npx playwright test --repeat-each "$REPEAT_EACH"
+      env:
+        ESHOP_USE_HTTP_ENDPOINTS: 1
+        USERNAME1: bob
+        PASSWORD: Pass123$
+
+    - name: Post report to FlakeLens
+      if: always() && hashFiles('playwright-report/results.json') != ''
+      env:
+        FLAKELENS_URL: ${{ secrets.FLAKELENS_URL }}
+        FLAKELENS_TOKEN: ${{ secrets.FLAKELENS_TOKEN }}
+        BRANCH: ${{ github.ref_name }}
+        COMMIT: ${{ github.sha }}
+      run: |
+        if [ -z "$FLAKELENS_URL" ] || [ -z "$FLAKELENS_TOKEN" ]; then
+          echo "FlakeLens secrets are not set; skipping upload."
+          exit 0
+        fi
+        # FlakeLens reads the Jira issue key from the branch name (e.g. ESHOP-12-fix-cart).
+        BRANCH_ENC=$(node -e 'console.log(encodeURIComponent(process.env.BRANCH))')
+        curl --silent --show-error --fail-with-body \
+          -X POST "$FLAKELENS_URL/playwright?project=$PROJECT_KEY&branch=$BRANCH_ENC&commit=$COMMIT" \
+          -H "Content-Type: application/json" \
+          -H "X-FlakeLens-Token: $FLAKELENS_TOKEN" \
+          --data-binary @playwright-report/results.json
+        echo
+
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: playwright-report
+        path: playwright-report/
+        retention-days: 30
+
+    - name: Fail the job if tests failed
+      if: steps.tests.outcome == 'failure'
+      run: exit 1
