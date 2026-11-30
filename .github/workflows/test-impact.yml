@@ -1,13 +1,13 @@
-# Runs the Playwright e2e suite and posts the JSON report to FlakeLens (a Jira Forge app).
+# Runs the Playwright e2e suite and posts the JSON report to Test Impact (a Jira Forge app).
 #
 # - Pushes to main are baseline runs (the "before" picture).
 # - Pushes to issue branches such as ESHOP-12-fix-cart are attributed to that Jira issue.
-#   They repeat each test 3 times so FlakeLens has enough evidence to call a test flaky.
+#   They repeat each test 3 times so Test Impact has enough evidence to call a test flaky.
 #
 # Needs two repository secrets:
-#   FLAKELENS_URL    the web trigger URL printed by `forge webtrigger create` (no trailing slash)
-#   FLAKELENS_TOKEN  the shared ingest token (same value as the app's INGEST_TOKEN variable)
-name: FlakeLens test report
+#   TEST_IMPACT_URL    the web trigger URL printed by `forge webtrigger create` (no trailing slash)
+#   TEST_IMPACT_TOKEN  the shared ingest token (same value as the app's INGEST_TOKEN variable)
+name: Test Impact test report
 on:
   push:
     branches: [ main, 'ESHOP-*', 'eshop-*' ]
@@ -57,24 +57,24 @@ jobs:
         USERNAME1: bob
         PASSWORD: Pass123$
 
-    - name: Post report to FlakeLens
+    - name: Post report to Test Impact
       if: always() && hashFiles('playwright-report/results.json') != ''
       env:
-        FLAKELENS_URL: ${{ secrets.FLAKELENS_URL }}
-        FLAKELENS_TOKEN: ${{ secrets.FLAKELENS_TOKEN }}
+        TEST_IMPACT_URL: ${{ secrets.TEST_IMPACT_URL }}
+        TEST_IMPACT_TOKEN: ${{ secrets.TEST_IMPACT_TOKEN }}
         BRANCH: ${{ github.ref_name }}
         COMMIT: ${{ github.sha }}
       run: |
-        if [ -z "$FLAKELENS_URL" ] || [ -z "$FLAKELENS_TOKEN" ]; then
-          echo "FlakeLens secrets are not set; skipping upload."
+        if [ -z "$TEST_IMPACT_URL" ] || [ -z "$TEST_IMPACT_TOKEN" ]; then
+          echo "Test Impact secrets are not set; skipping upload."
           exit 0
         fi
-        # FlakeLens reads the Jira issue key from the branch name (e.g. ESHOP-12-fix-cart).
+        # Test Impact reads the Jira issue key from the branch name (e.g. ESHOP-12-fix-cart).
         BRANCH_ENC=$(node -e 'console.log(encodeURIComponent(process.env.BRANCH))')
         curl --silent --show-error --fail-with-body \
-          -X POST "$FLAKELENS_URL/playwright?project=$PROJECT_KEY&branch=$BRANCH_ENC&commit=$COMMIT" \
+          -X POST "$TEST_IMPACT_URL/playwright?project=$PROJECT_KEY&branch=$BRANCH_ENC&commit=$COMMIT" \
           -H "Content-Type: application/json" \
-          -H "X-FlakeLens-Token: $FLAKELENS_TOKEN" \
+          -H "X-Test-Impact-Token: $TEST_IMPACT_TOKEN" \
           --data-binary @playwright-report/results.json
         echo
 
