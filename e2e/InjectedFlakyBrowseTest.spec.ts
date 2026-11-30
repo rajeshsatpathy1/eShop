@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-// INJECTED FLAKINESS (FlakeLens demo only, not part of upstream eShop).
+// INJECTED FLAKINESS (Test Impact demo only, not part of upstream eShop).
 // After the page loads, the hero heading is hidden and shown again after a random
 // 0-1500 ms (simulating slow client rendering) while the assertion only waits 800 ms.
 // It fails on slow draws and passes on a retry: a timing flake.
