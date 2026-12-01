@@ -38,7 +38,8 @@ jobs:
         dotnet-quality: 'preview'
     - uses: actions/setup-node@v4
       with:
-        node-version: lts/*
+        # Pinned: Playwright < 1.60 hangs extracting the browser zip on Node 24.16+ and 26 (lts/* is 26).
+        node-version: '22'
     - name: Install dependencies
       run: npm ci
     - name: Install .NET HTTPS development certificate
