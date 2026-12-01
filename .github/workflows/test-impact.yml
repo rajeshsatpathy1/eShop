@@ -6,7 +6,7 @@
 #
 # Needs two repository secrets:
 #   TEST_IMPACT_URL    the web trigger URL printed by `forge webtrigger create` (no trailing slash)
-#   TEST_IMPACT_TOKEN  the shared ingest token (same value as the app's INGEST_TOKEN variable)
+#   INGEST_TOKEN       the shared ingest token (same value as the app's INGEST_TOKEN variable)
 name: Test Impact test report
 on:
   push:
@@ -43,7 +43,8 @@ jobs:
     - name: Install .NET HTTPS development certificate
       run: |
         dotnet dev-certs https --clean
-        dotnet dev-certs https --trust
+        # Exit code 4 means the cert is only partly trusted on Linux; the tests use HTTP endpoints anyway.
+        dotnet dev-certs https --trust || [ $? -eq 4 ]
     - name: Install Playwright browsers
       run: npx playwright install chromium
 
@@ -61,7 +62,7 @@ jobs:
       if: always() && hashFiles('playwright-report/results.json') != ''
       env:
         TEST_IMPACT_URL: ${{ secrets.TEST_IMPACT_URL }}
-        TEST_IMPACT_TOKEN: ${{ secrets.TEST_IMPACT_TOKEN }}
+        TEST_IMPACT_TOKEN: ${{ secrets.INGEST_TOKEN }}
         BRANCH: ${{ github.ref_name }}
         COMMIT: ${{ github.sha }}
       run: |
