@@ -24,7 +24,8 @@ on:
 jobs:
   test-and-report:
     timeout-minutes: 60
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest is now 26.04, which this Playwright version cannot install dependencies on.
+    runs-on: ubuntu-24.04
     env:
       PROJECT_KEY: ESHOP
       # Issue branches repeat tests 3 times; main runs once unless overridden manually.
