@@ -24,7 +24,7 @@ on:
 jobs:
   test-and-report:
     timeout-minutes: 60
-    # Pinned: ubuntu-latest is now 26.04, which this Playwright version cannot install dependencies on.
+    # Pinned: ubuntu-latest is now 26.04, which Playwright 1.42 does not support. The 24.04 image already has the browser libraries, so --with-deps is not used (1.42 asks for old package names).
     runs-on: ubuntu-24.04
     env:
       PROJECT_KEY: ESHOP
@@ -50,8 +50,8 @@ jobs:
       # The browser download can hang; give each attempt 10 minutes and retry once.
       timeout-minutes: 22
       run: |
-        timeout 600 npx playwright install --with-deps chromium \
-          || { echo "Browser install failed or timed out; retrying once."; timeout 600 npx playwright install --with-deps chromium; }
+        timeout 600 npx playwright install chromium \
+          || { echo "Browser install failed or timed out; retrying once."; timeout 600 npx playwright install chromium; }
 
     - name: Run Playwright tests
       id: tests
