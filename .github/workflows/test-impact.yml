@@ -46,7 +46,11 @@ jobs:
         # Exit code 4 means the cert is only partly trusted on Linux; the tests use HTTP endpoints anyway.
         dotnet dev-certs https --trust || [ $? -eq 4 ]
     - name: Install Playwright browsers
-      run: npx playwright install chromium
+      # The browser download can hang; give each attempt 10 minutes and retry once.
+      timeout-minutes: 22
+      run: |
+        timeout 600 npx playwright install --with-deps chromium \
+          || { echo "Browser install failed or timed out; retrying once."; timeout 600 npx playwright install --with-deps chromium; }
 
     - name: Run Playwright tests
       id: tests
