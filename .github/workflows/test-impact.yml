@@ -31,6 +31,9 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       PROJECT_KEY: ESHOP
+      # The branch whose runs are the baseline. Set explicitly: this fork's GitHub default branch
+      # is main-upstream (an untouched copy of upstream eShop), not the branch these tests run on.
+      BASELINE_BRANCH: main
       # Issue branches repeat tests 3 times; main runs once unless overridden manually.
       REPEAT_EACH: ${{ github.event.inputs.repeat_each || (github.ref_name == 'main' && '1' || '3') }}
     steps:
@@ -78,7 +81,6 @@ jobs:
         BRANCH: ${{ github.ref_name }}
         COMMIT: ${{ github.sha }}
         REPO: ${{ github.repository }}
-        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       run: |
         if [ -z "$TEST_IMPACT_URL" ] || [ -z "$TEST_IMPACT_TOKEN" ]; then
           echo "Test Impact secrets are not set; skipping upload."
@@ -88,11 +90,11 @@ jobs:
         BRANCH_ENC=$(node -e 'console.log(encodeURIComponent(process.env.BRANCH))')
         REPO_ENC=$(node -e 'console.log(encodeURIComponent(process.env.REPO))')
         QUERY="project=$PROJECT_KEY&repo=$REPO_ENC&branch=$BRANCH_ENC&commit=$COMMIT"
-        # Branches other than the default one send their merge base, which picks the baseline run.
-        if [ "$BRANCH" != "$DEFAULT_BRANCH" ]; then
-          BASE=$(git merge-base "origin/$DEFAULT_BRANCH" HEAD || true)
+        # Other branches send their merge base with the baseline branch; it picks the baseline run.
+        if [ "$BRANCH" != "$BASELINE_BRANCH" ]; then
+          BASE=$(git merge-base "origin/$BASELINE_BRANCH" HEAD || true)
           if [ -n "$BASE" ]; then QUERY="$QUERY&base=$BASE"; fi
-          echo "Merge base with $DEFAULT_BRANCH: ${BASE:-not found}"
+          echo "Merge base with $BASELINE_BRANCH: ${BASE:-not found}"
         fi
         curl --silent --show-error --fail-with-body \
           -X POST "$TEST_IMPACT_URL/playwright?$QUERY" \
