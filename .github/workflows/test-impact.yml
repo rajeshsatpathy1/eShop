@@ -10,6 +10,10 @@
 # - Run manually (workflow_dispatch) on any branch: the merge base with main is sent instead.
 # - When a PR is closed, merged or reopened, a small job tells Test Impact. Closed PRs drop out
 #   of the issue panel; merged ones are shown as landed.
+# - Merge gate: Test Impact answers each PR upload with a verdict, "clean" or "introduced"
+#   (tests got worse than the target branch). The test-impact-gate job fails on "introduced".
+#   Make that job a required check in branch protection to block such merges. Upload problems
+#   (bad token, empty report, app down) fail the test-and-report job instead, never the gate.
 #
 # Needs two repository secrets:
 #   TEST_IMPACT_URL    the web trigger URL printed by `forge webtrigger create` (no trailing slash)
@@ -40,6 +44,8 @@ jobs:
     # A closed PR has nothing new to test; the pr-lifecycle job below handles it.
     if: github.event.action != 'closed'
     timeout-minutes: 60
+    outputs:
+      verdict: ${{ steps.upload.outputs.verdict }}
     # Pinned: ubuntu-latest is now 26.04, which Playwright 1.42 does not support. The 24.04 image already has the browser libraries, so --with-deps is not used (1.42 asks for old package names).
     runs-on: ubuntu-24.04
     env:
@@ -87,6 +93,7 @@ jobs:
         PASSWORD: Pass123$
 
     - name: Post report to Test Impact
+      id: upload
       if: always() && hashFiles('playwright-report/results.json') != ''
       env:
         TEST_IMPACT_URL: ${{ secrets.TEST_IMPACT_URL }}
@@ -124,12 +131,17 @@ jobs:
           if [ -n "$BASE" ]; then QUERY="$QUERY&base=$BASE"; fi
           echo "Merge base with $BASELINE_BRANCH: ${BASE:-not found}"
         fi
-        curl --silent --show-error --fail-with-body \
+        STATUS=0
+        curl --silent --show-error --fail-with-body -o ti-response.json \
           -X POST "$TEST_IMPACT_URL/playwright?$QUERY" \
           -H "Content-Type: application/json" \
           -H "X-Test-Impact-Token: $TEST_IMPACT_TOKEN" \
-          --data-binary @playwright-report/results.json
-        echo
+          --data-binary @playwright-report/results.json || STATUS=$?
+        cat ti-response.json 2>/dev/null; echo
+        if [ "$STATUS" -ne 0 ]; then exit "$STATUS"; fi
+        # Hand the verdict ("clean" or "introduced"; empty for baseline runs) to the gate job.
+        VERDICT=$(node -e 'try { console.log(JSON.parse(require("fs").readFileSync("ti-response.json", "utf8")).verdict || "") } catch (e) { console.log("") }')
+        echo "verdict=$VERDICT" >> "$GITHUB_OUTPUT"
 
     - uses: actions/upload-artifact@v4
       if: always()
@@ -141,6 +153,30 @@ jobs:
     - name: Fail the job if tests failed
       if: steps.tests.outcome == 'failure'
       run: exit 1
+
+  test-impact-gate:
+    # The merge gate. Make this job a required status check on main and release/* to block PRs
+    # that make tests worse than their target branch.
+    needs: test-and-report
+    if: always() && github.event_name == 'pull_request' && github.event.action != 'closed'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+    - name: Check the Test Impact verdict
+      env:
+        VERDICT: ${{ needs.test-and-report.outputs.verdict }}
+      run: |
+        case "$VERDICT" in
+          clean)
+            echo "Test Impact: this PR introduces no test problems." ;;
+          introduced)
+            echo "::error title=Test Impact::This PR makes tests worse than its target branch (new failures or new flakiness). See the Test Impact panel on the Jira issue."
+            exit 1 ;;
+          *)
+            # No verdict means the upload did not complete; test-and-report shows why. Not blocking,
+            # so an expired token or a CI outage does not freeze every merge.
+            echo "::warning title=Test Impact::No verdict: the report was not uploaded. Check the test-and-report job." ;;
+        esac
 
   pr-lifecycle:
     # Tells Test Impact that a PR was closed, merged or reopened. No checkout or tests needed.
