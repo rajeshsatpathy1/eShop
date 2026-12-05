@@ -8,6 +8,8 @@
 #   base commit is that tip. Test Impact compares the PR with the target branch's run of that
 #   commit: failures other issues merged into the target are not blamed on this PR.
 # - Run manually (workflow_dispatch) on any branch: the merge base with main is sent instead.
+# - When a PR is closed, merged or reopened, a small job tells Test Impact. Closed PRs drop out
+#   of the issue panel; merged ones are shown as landed.
 #
 # Needs two repository secrets:
 #   TEST_IMPACT_URL    the web trigger URL printed by `forge webtrigger create` (no trailing slash)
@@ -22,6 +24,7 @@ on:
       - 'tests/ClientApp.UnitTests/**'
   pull_request:
     branches: [ main, 'release/**' ]
+    types: [ opened, synchronize, reopened, closed ]
     paths-ignore:
       - '**.md'
       - 'src/ClientApp/**'
@@ -34,6 +37,8 @@ on:
 
 jobs:
   test-and-report:
+    # A closed PR has nothing new to test; the pr-lifecycle job below handles it.
+    if: github.event.action != 'closed'
     timeout-minutes: 60
     # Pinned: ubuntu-latest is now 26.04, which Playwright 1.42 does not support. The 24.04 image already has the browser libraries, so --with-deps is not used (1.42 asks for old package names).
     runs-on: ubuntu-24.04
@@ -136,3 +141,34 @@ jobs:
     - name: Fail the job if tests failed
       if: steps.tests.outcome == 'failure'
       run: exit 1
+
+  pr-lifecycle:
+    # Tells Test Impact that a PR was closed, merged or reopened. No checkout or tests needed.
+    if: github.event_name == 'pull_request' && (github.event.action == 'closed' || github.event.action == 'reopened')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+    - name: Post PR state to Test Impact
+      env:
+        TEST_IMPACT_URL: ${{ secrets.TEST_IMPACT_URL }}
+        TEST_IMPACT_TOKEN: ${{ secrets.INGEST_TOKEN }}
+        PROJECT_KEY: ESHOP
+        REPO: ${{ github.repository }}
+        PR: ${{ github.event.pull_request.number }}
+        ACTION: ${{ github.event.action }}
+        MERGED: ${{ github.event.pull_request.merged }}
+        MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+      run: |
+        if [ -z "$TEST_IMPACT_URL" ] || [ -z "$TEST_IMPACT_TOKEN" ]; then
+          echo "Test Impact secrets are not set; skipping."
+          exit 0
+        fi
+        if [ "$ACTION" = "reopened" ]; then STATE=open
+        elif [ "$MERGED" = "true" ]; then STATE=merged
+        else STATE=closed; fi
+        REPO_ENC=$(node -e 'console.log(encodeURIComponent(process.argv[1]))' "$REPO")
+        QUERY="project=$PROJECT_KEY&repo=$REPO_ENC&pr=$PR&state=$STATE"
+        if [ "$STATE" = "merged" ] && [ -n "$MERGE_SHA" ]; then QUERY="$QUERY&merge=$MERGE_SHA"; fi
+        echo "PR #$PR is now $STATE"
+        curl --silent --show-error --fail-with-body -X POST "$TEST_IMPACT_URL/pr-event?$QUERY"           -H "X-Test-Impact-Token: $TEST_IMPACT_TOKEN"
+        echo
