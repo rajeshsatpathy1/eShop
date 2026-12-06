@@ -47,7 +47,7 @@ export default defineConfig({
     },
     {
       name: 'e2e tests without logged in',
-      testMatch: ['**/BrowseItemTest.spec.ts', '**/InjectedFlakyBrowseTest.spec.ts'],
+      testMatch: ['**/BrowseItemTest.spec.ts', '**/InjectedFlakyBrowseTest.spec.ts', '**/InjectedBrokenOnMainTest.spec.ts'],
     }
     // {
     //   name: 'chromium',
