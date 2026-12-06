@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-// INJECTED BREAKAGE (Test Impact demo only, not part of upstream eShop).
+// INJECTED BREAKAGE (Test Impact demo only, not part of upstream eShop; remove after the demo).
 // This test is broken on main on purpose: it looks for a heading the site never shows.
 // It shows the merge gate's point: a PR that doesn't touch it still has a failing
 // test, so a plain "all tests pass" check goes red, but Test Impact sees the same
