@@ -92,6 +92,7 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
     stderr: 'pipe',
     stdout: 'pipe',
-    timeout: process.env.CI ? (5 * 60_000) : 60_000,
+    // CI: Aspire pulls containers and starts every service; 5 minutes timed out about 1 run in 4.
+    timeout: process.env.CI ? (10 * 60_000) : 60_000,
   },
 });
