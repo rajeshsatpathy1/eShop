@@ -32,3 +32,5 @@ app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 app.MapForwarder("/product-images/{id}", "https+http://catalog-api", "/api/catalog/items/{id}/pic");
 
 app.Run();
+
+// Test Impact gate demo: harmless change, does not touch any test.
