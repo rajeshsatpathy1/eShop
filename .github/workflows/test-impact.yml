@@ -16,8 +16,8 @@
 #   (bad token, empty report, app down) fail the test-and-report job instead, never the gate.
 #
 # Needs two repository secrets:
-#   TEST_IMPACT_URL    the web trigger URL printed by `forge webtrigger create` (no trailing slash)
-#   INGEST_TOKEN       the shared ingest token (same value as the app's INGEST_TOKEN variable)
+#   TEST_IMPACT_URL    the upload URL shown in Jira settings > Apps > Test Impact (no trailing slash)
+#   INGEST_TOKEN       the token a Jira admin makes on that same page (shown once)
 name: Test Impact test report
 on:
   push:
